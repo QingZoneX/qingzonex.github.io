@@ -1,6 +1,15 @@
 export const LOCALE_STORAGE_KEY = 'qingzonex.locale.v1';
 export const DEFAULT_LOCALE = 'zh-cn';
 export const SUPPORTED_LOCALES = ['zh-cn', 'zh-tw', 'en', 'ar', 'fr', 'ru', 'ja', 'ko'];
+// Only these three locales publish blog article bodies. The other locales
+// publish a localized blog index that links to English articles.
+export const BLOG_ARTICLE_LOCALES = ['zh-cn', 'zh-tw', 'en'];
+
+export function availableLocalesForPath(path = '') {
+  const segments = String(path || '').split('/').filter(Boolean);
+  return segments[0] === 'blog' && segments.length === 2
+    ? BLOG_ARTICLE_LOCALES : SUPPORTED_LOCALES;
+}
 
 export const LOCALE_SETTINGS = {
   'zh-cn': { label: '简体中文', lang: 'zh-CN', prefix: '', ogLocale: 'zh_CN', badge: '简', direction: 'ltr' },
@@ -99,7 +108,9 @@ export function localePath(locale, path = '', base = '/') {
   const normalizedLocale = normalizeLocaleTag(locale) || DEFAULT_LOCALE;
   const normalizedBase = normalizeBase(base);
   const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
-  const prefix = LOCALE_SETTINGS[normalizedLocale].prefix;
+  const effectiveLocale = availableLocalesForPath(cleanPath).includes(normalizedLocale)
+    ? normalizedLocale : 'en';
+  const prefix = LOCALE_SETTINGS[effectiveLocale].prefix;
   const relative = [prefix, cleanPath].filter(Boolean).join('/');
   const output = relative ? `${normalizedBase}${relative}`.replace(/([^:]\/)\/+/, '$1') : normalizedBase;
   return ensureTrailingSlash(output);
@@ -116,6 +127,7 @@ export function localeBootstrapScript(base = '/') {
     const BASE = ${JSON.stringify(normalizedBase)};
     const DEFAULT = ${JSON.stringify(DEFAULT_LOCALE)};
     const SUPPORTED = new Set(${JSON.stringify(SUPPORTED_LOCALES)});
+    const BLOG_ARTICLE_LOCALES = new Set(${JSON.stringify(BLOG_ARTICLE_LOCALES)});
     const PREFIXES = ${JSON.stringify(LOCALE_PREFIXES)};
     const ALIASES = ${JSON.stringify(LANGUAGE_ALIASES)};
     const normalize = (input) => {
@@ -148,7 +160,9 @@ export function localeBootstrapScript(base = '/') {
     };
     const targetPath = (locale, pathname) => {
       const logical = logicalPath(pathname).replace(/^\\/+|\\/+$/g, '');
-      const prefix = locale === DEFAULT ? '' : locale;
+      const segments = logical.split('/').filter(Boolean);
+      const effectiveLocale = segments[0] === 'blog' && segments.length === 2 && !BLOG_ARTICLE_LOCALES.has(locale) ? 'en' : locale;
+      const prefix = effectiveLocale === DEFAULT ? '' : effectiveLocale;
       const relative = [prefix, logical].filter(Boolean).join('/');
       const result = relative ? (BASE + relative).replace(/([^:]\\/)\\/+/g, '$1') : BASE;
       return ensureSlash(result);
@@ -160,8 +174,11 @@ export function localeBootstrapScript(base = '/') {
     const current = localeFromPath(location.pathname);
     window.__QINGZONEX_I18N__ = { key: KEY, base: BASE, desired, current, localeFromPath, targetPath };
     if (desired !== current) {
-      location.replace(targetPath(desired, location.pathname) + location.search + location.hash);
-      return;
+      const target = targetPath(desired, location.pathname);
+      if (target !== ensureSlash(location.pathname)) {
+        location.replace(target + location.search + location.hash);
+        return;
+      }
     }
     document.addEventListener('click', (event) => {
       const target = event.target;
@@ -193,7 +210,10 @@ export function localeBootstrapScript(base = '/') {
     window.addEventListener('storage', (event) => {
       if (event.key !== KEY) return;
       const locale = normalize(event.newValue);
-      if (locale && locale !== localeFromPath(location.pathname)) location.replace(targetPath(locale, location.pathname) + location.search + location.hash);
+      if (locale && locale !== localeFromPath(location.pathname)) {
+        const target = targetPath(locale, location.pathname);
+        if (target !== ensureSlash(location.pathname)) location.replace(target + location.search + location.hash);
+      }
     });
   })();`;
 }
