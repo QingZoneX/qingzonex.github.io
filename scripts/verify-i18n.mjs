@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, ensureTrailingSlash, inferLocaleFromPath, localeBootstrapScript, localePath, normalizeLocaleTag, resolvePreferredLocale } from '../src/lib/i18n.mjs';
+import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, availableLocalesForPath, ensureTrailingSlash, inferLocaleFromPath, localeBootstrapScript, localePath, normalizeLocaleTag, resolvePreferredLocale } from '../src/lib/i18n.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -24,6 +25,33 @@ expect(localePath('en','','/qingzonex.github.io/'), '/qingzonex.github.io/en/', 
 expect(inferLocaleFromPath('/qingzonex.github.io/zh-tw/docs/','/qingzonex.github.io/'), 'zh-tw', 'infer zh-tw with base');
 expect(inferLocaleFromPath('/qingzonex.github.io/en/docs/','/qingzonex.github.io/'), 'en', 'infer en with base');
 expect(inferLocaleFromPath('/qingzonex.github.io/docs/','/qingzonex.github.io/'), 'zh-cn', 'infer root locale with base');
+
+// Blog indexes exist in all locales; article bodies exist in three.
+for (const locale of ['ar','fr','ru','ja','ko']) {
+  expect(localePath(locale,'blog/why-qtable/','/'), '/en/blog/why-qtable/', `article fallback ${locale}`);
+  expect(localePath(locale,'blog/','/'), `/${locale}/blog/`, `localized blog index ${locale}`);
+}
+expect(availableLocalesForPath('blog/why-qtable/').join(','), 'zh-cn,zh-tw,en', 'article language switcher and hreflang');
+expect(availableLocalesForPath('blog/').length, 8, 'index keeps all languages');
+expect(localePath('ja','blog/why-qtable/','/qingzonex.github.io/'), '/qingzonex.github.io/en/blog/why-qtable/', 'article fallback with project base');
+function browserRedirect(pathname, preferred, base='/') {
+  const redirects=[];
+  const handlers={};
+  const window={addEventListener:(name,fn)=>{handlers[name]=fn;}};
+  runInNewContext(localeBootstrapScript(base), {
+    navigator:{languages:[preferred]}, localStorage:{getItem:()=>preferred},
+    location:{pathname,search:'?ref=blog',hash:'#section',replace:(value)=>redirects.push(value)},
+    window, document:{addEventListener:()=>{}},
+  });
+  return {redirects,handlers};
+}
+expect(browserRedirect('/blog/why-qtable/','ja').redirects.join(','), '/en/blog/why-qtable/?ref=blog#section', 'browser preference falls back to English article');
+const englishFallback=browserRedirect('/en/blog/why-qtable/','ja');
+expect(englishFallback.redirects.length, 0, 'English article fallback does not redirect to itself');
+englishFallback.handlers.storage({key:LOCALE_STORAGE_KEY,newValue:'fr'});
+expect(englishFallback.redirects.length, 0, 'storage event does not redirect English fallback to itself');
+expect(browserRedirect('/blog/','ja').redirects.join(','), '/ja/blog/?ref=blog#section', 'blog index retains localized preference');
+expect(browserRedirect('/qingzonex.github.io/blog/why-qtable/','ja','/qingzonex.github.io/').redirects.join(','), '/qingzonex.github.io/en/blog/why-qtable/?ref=blog#section', 'browser fallback with project base');
 
 const portalPages = ['index.astro','qtable.astro','qtable-ui.astro','examples.astro','roadmap.astro'];
 const portalPrefixes = ['', 'en', 'zh-tw', 'ar', 'fr', 'ru', 'ja', 'ko'];

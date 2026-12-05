@@ -6,7 +6,7 @@ import '../styles/brand-v3.css';
 import '../styles/portal-v4.css';
 import LocaleSwitcher from '../components/LocaleSwitcher.astro';
 import { GITHUB_ORG_URL, ORG_AVATAR_URL, QTABLE_GITHUB_URL, QTABLE_UI_GITHUB_URL, withBase } from '../lib/site';
-import { LOCALE_SETTINGS, SUPPORTED_LOCALES, localeBootstrapScript, localePath } from '../lib/i18n.mjs';
+import { LOCALE_SETTINGS, availableLocalesForPath, localeBootstrapScript, localePath } from '../lib/i18n.mjs';
 import { getPortalContent, type PortalLocale } from '../lib/current-portal-content';
 
 interface Props { locale: PortalLocale; route?: string; title?: string; description?: string; image?: string; noIndex?: boolean; }
@@ -40,7 +40,7 @@ const nav = [
   { label: portalCopy.blog, href: localHref('blog/') },
 ];
 const isNavActive = (href: string) => currentPath === href || currentPath.startsWith(href);
-const alternates = SUPPORTED_LOCALES.map((code) => ({ code, settings: LOCALE_SETTINGS[code], href: localePath(code, route, base) }));
+const alternates = availableLocalesForPath(route).map((code) => ({ code, settings: LOCALE_SETTINGS[code], href: localePath(code, route, base) }));
 ---
 <!doctype html>
 <html lang={localeInfo.lang} dir={localeInfo.direction ?? 'ltr'} data-theme="dark" data-locale={locale}>
